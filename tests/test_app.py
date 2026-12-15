@@ -134,3 +134,48 @@ def test_full_flight_import_finding_and_reports():
     # Cleanup test flight
     del_resp = client.delete(f"/api/flights/{flight_id}")
     assert del_resp.status_code == 200
+
+
+def test_monitoring_center_multi_operator():
+    csv_a = _make_sample_csv("lineal", -24.7821, -65.4232)
+    csv_b = _make_sample_csv("orbital", -24.7950, -65.4100)
+
+    r1 = client.post(
+        "/api/flights/import",
+        data={"title": "Vuelo Op A", "pilot_name": "Operador Alfa", "kp_index": "2.1"},
+        files=[("log_file", ("op_a.csv", csv_a, "text/csv"))],
+    )
+    r2 = client.post(
+        "/api/flights/import",
+        data={"title": "Vuelo Op B", "pilot_name": "Operador Beta", "kp_index": "2.4"},
+        files=[("log_file", ("op_b.csv", csv_b, "text/csv"))],
+    )
+    assert r1.status_code == 200 and r2.status_code == 200
+    f1_id = r1.json()["flight"]["id"]
+    f2_id = r2.json()["flight"]["id"]
+
+    try:
+        # Page loads
+        page = client.get("/monitoreo")
+        assert page.status_code == 200
+        assert "Centro de Monitoreo Multi-Operador" in page.text
+
+        # Overview aggregates both operators
+        ov = client.get("/api/monitoring/overview")
+        assert ov.status_code == 200
+        data = ov.json()
+        op_names = [o["pilot_name"] for o in data["operators"]]
+        assert "Operador Alfa" in op_names
+        assert "Operador Beta" in op_names
+        assert data["kpis"]["active_operators"] >= 2
+
+        # Filtering by single operator works
+        ov_filtered = client.get("/api/monitoring/overview?pilot_name=Operador%20Alfa")
+        assert ov_filtered.status_code == 200
+        fdata = ov_filtered.json()
+        assert len(fdata["operators"]) == 1
+        assert fdata["operators"][0]["pilot_name"] == "Operador Alfa"
+    finally:
+        client.delete(f"/api/flights/{f1_id}")
+        client.delete(f"/api/flights/{f2_id}")
+

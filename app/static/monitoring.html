@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Centro de Monitoreo Multi-Operador — DJI Air 3S &amp; RC 2</title>
+  <meta name="description" content="Centro de monitoreo de operaciones aéreas con múltiples operadores DJI Air 3S y RC 2: mapa consolidado, KPIs de flota, novedades en tiempo real e informes." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">OPS</div>
+      <div>
+        <h1>Centro de Monitoreo Multi-Operador</h1>
+        <div class="brand-sub">Supervisión de Flota DJI Air 3S &amp; RC 2 · Trayectorias, Operadores y Novedades</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Navegación principal">
+      <a href="/" class="nav-tab">Gestor de Vuelos</a>
+      <a href="/monitoreo" class="nav-tab active">Centro de Monitoreo</a>
+    </nav>
+
+    <div class="topbar-actions">
+      <div id="kpLivePill" class="kp-pill" title="Índice geomagnético planetario actual (NOAA SWPC)">
+        <span>KP Actual:</span>
+        <strong id="kpLiveVal">--</strong>
+      </div>
+      <label class="auto-refresh-toggle" title="Actualizar tablero automáticamente cada 30 segundos">
+        <input type="checkbox" id="chkAutoRefresh" checked />
+        <span>Auto 30s</span>
+      </label>
+      <button id="btnRefreshNow" class="btn btn-primary">Actualizar</button>
+    </div>
+  </header>
+
+  <main class="mon-container">
+    <!-- Filter Bar -->
+    <section class="mon-filters panel">
+      <div class="mon-filter-row">
+        <div class="field">
+          <label for="fltOperator">Operador / Piloto</label>
+          <select id="fltOperator">
+            <option value="">Todos los operadores</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fltType">Tipo de vuelo</label>
+          <select id="fltType">
+            <option value="">Todos</option>
+            <option value="lineal">Lineal</option>
+            <option value="orbital">Orbital</option>
+            <option value="grilla">Grilla / Mapeo</option>
+            <option value="estacionario">Estacionario</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fltSeverity">Severidad de novedad</label>
+          <select id="fltSeverity">
+            <option value="">Todas</option>
+            <option value="critica">Crítica</option>
+            <option value="alta">Alta</option>
+            <option value="media">Media</option>
+            <option value="baja">Baja</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fltStatus">Estado de novedad</label>
+          <select id="fltStatus">
+            <option value="">Todos</option>
+            <option value="abierta">Abierta</option>
+            <option value="en_revision">En revisión</option>
+            <option value="resuelta">Resuelta</option>
+          </select>
+        </div>
+        <div class="mon-filter-actions">
+          <button id="btnClearFilters" class="btn">Limpiar filtros</button>
+          <span id="lastUpdated" class="mon-updated">Actualizando...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fleet KPIs -->
+    <section class="kpi-grid" id="monKpiGrid">
+      <div class="kpi-card">
+        <div class="kpi-label">Operadores Activos</div>
+        <div class="kpi-value" id="kpiOperators">0</div>
+        <div class="kpi-sub">Con vuelos registrados</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Vuelos Totales</div>
+        <div class="kpi-value" id="kpiFlights">0</div>
+        <div class="kpi-sub" id="kpiDuration">Tiempo total: 00:00</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Distancia Acumulada</div>
+        <div class="kpi-value" id="kpiDistance">0 m</div>
+        <div class="kpi-sub" id="kpiMaxAlt">Altura máx: 0 m</div>
+      </div>
+      <div class="kpi-card" id="kpiFindingsCard">
+        <div class="kpi-label">Novedades Abiertas</div>
+        <div class="kpi-value" id="kpiOpenFindings">0</div>
+        <div class="kpi-sub" id="kpiCritFindings">Críticas / Altas: 0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Salud de Flota</div>
+        <div class="kpi-value" id="kpiBattery">--%</div>
+        <div class="kpi-sub" id="kpiSats">Batería fin prom · Satélites: --</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Imágenes Aéreas</div>
+        <div class="kpi-value" id="kpiImages">0</div>
+        <div class="kpi-sub">Capturas georreferenciadas</div>
+      </div>
+    </section>
+
+    <!-- Consolidated Map + Active Findings Feed -->
+    <section class="mon-ops-grid">
+      <div class="panel" style="margin-bottom:0;">
+        <div class="panel-header" style="flex-wrap:wrap;">
+          <h3>Mapa Consolidado de Operaciones</h3>
+          <div id="operatorLegend" class="op-legend"></div>
+        </div>
+        <div id="monitoringMap"></div>
+      </div>
+
+      <div class="panel mon-feed-panel" style="margin-bottom:0;">
+        <div class="panel-header">
+          <h3>Centro de Novedades (<span id="feedCount">0</span>)</h3>
+          <span style="font-size:12px; color:#64748b;">Priorizado por severidad</span>
+        </div>
+        <div id="findingsFeed" class="mon-feed-list"></div>
+      </div>
+    </section>
+
+    <!-- Operator Performance Table -->
+    <section class="panel">
+      <div class="panel-header">
+        <h3>Rendimiento y Estado por Operador</h3>
+        <span style="font-size:12px; color:#64748b;">Clic en un operador para filtrar el tablero</span>
+      </div>
+      <div class="table-wrap">
+        <table class="mon-table">
+          <thead>
+            <tr>
+              <th>Operador</th>
+              <th>Vuelos</th>
+              <th>Tiempo Total</th>
+              <th>Distancia</th>
+              <th>Alt. Máx.</th>
+              <th>Consumo Bat. Prom.</th>
+              <th>Satélites Prom.</th>
+              <th>Novedades (Abiertas/Tot.)</th>
+              <th>Último Vuelo</th>
+              <th>Informe</th>
+            </tr>
+          </thead>
+          <tbody id="operatorsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Comparative Charts -->
+    <section class="two-col">
+      <div class="panel" style="margin-bottom:0;">
+        <div class="panel-header">
+          <h3>Vuelos y Distancia (km) por Operador</h3>
+        </div>
+        <div class="chart-wrap" style="height:280px;"><canvas id="chartByOperator"></canvas></div>
+      </div>
+      <div class="panel" style="margin-bottom:0;">
+        <div class="panel-header">
+          <h3>Distribución por Tipo de Vuelo y Severidad</h3>
+        </div>
+        <div class="mon-mini-charts">
+          <div class="chart-wrap" style="height:260px;"><canvas id="chartFlightTypes"></canvas></div>
+          <div class="chart-wrap" style="height:260px;"><canvas id="chartSeverities"></canvas></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/monitoring.js"></script>
+</body>
+</html>

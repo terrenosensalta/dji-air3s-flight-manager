@@ -118,15 +118,15 @@ def seed() -> None:
     init_db()
     db = SessionLocal()
     try:
-        # 1. Lineal flight (Corridor inspection)
+        # 1. Operator 1 — Lineal flight (Corridor inspection)
         csv_lineal = _make_sample_csv("lineal", -24.7821, -65.4232)
         parsed_lin = parse_dji_csv(csv_lineal, "FlightRecord_Air3S_Lineal_Demo.csv")
         flight_lin = _persist_parsed_flight(
             db,
             parsed_lin,
             title="Relevamiento Lineal — Corredor Norte",
-            pilot_name="Operador Air 3S",
-            location_name="Salta, Argentina",
+            pilot_name="Martín Gómez",
+            location_name="Salta Capital — Sector Norte",
             notes="Vuelo de inspección lineal sobre perímetro y tendido.",
             kp_override=2.3,
         )
@@ -163,18 +163,32 @@ def seed() -> None:
             finding_id=finding.id,
         )
 
-        # 2. Orbital flight
+        # 2. Operator 2 — Orbital flight
         csv_orbital = _make_sample_csv("orbital", -24.7950, -65.4100)
         parsed_orb = parse_dji_csv(csv_orbital, "FlightRecord_Air3S_Orbital_Demo.csv")
         flight_orb = _persist_parsed_flight(
             db,
             parsed_orb,
             title="Inspección Orbital — Estructura Central",
-            pilot_name="Operador Air 3S",
-            location_name="Salta, Argentina",
+            pilot_name="Lucía Fernández",
+            location_name="Salta — Parque Industrial",
             notes="Vuelo orbital de 360° para inspección visual completa.",
             kp_override=3.0,
         )
+        finding_orb = Finding(
+            flight_id=flight_orb.id,
+            title="Fisura en cubierta de depósito central",
+            category="Inspección",
+            severity="critica",
+            description="Desprendimiento parcial de chapa en techo principal detectado en órbita a 70 m.",
+            is_auto_detected=False,
+            lat=-24.7942,
+            lon=-65.4095,
+            altitude_m=70.0,
+            notified=True,
+        )
+        db.add(finding_orb)
+        db.flush()
         img_orb = _make_sample_aerial_jpeg("DJI_20261215_0014.JPG", -24.7942, -65.4095, 70.0)
         _save_aerial_image(
             db,
@@ -182,9 +196,51 @@ def seed() -> None:
             filename="DJI_20261215_0014.JPG",
             raw_bytes=img_orb,
             caption="Toma orbital cenital de estructura",
+            finding_id=finding_orb.id,
         )
+
+        # 3. Operator 3 — Lineal flight (Valle de Lerma)
+        csv_op3 = _make_sample_csv("lineal", -24.8120, -65.4420)
+        parsed_op3 = parse_dji_csv(csv_op3, "FlightRecord_Air3S_Lerma_Demo.csv")
+        flight_op3 = _persist_parsed_flight(
+            db,
+            parsed_op3,
+            title="Patrullaje Perimetral — Acceso Oeste",
+            pilot_name="Carlos Quiroga",
+            location_name="San Lorenzo / Acceso Oeste",
+            notes="Control preventivo de accesos y línea de media tensión.",
+            kp_override=2.7,
+        )
+        finding_op3 = Finding(
+            flight_id=flight_op3.id,
+            title="Vehículo detenido en servidumbre de paso",
+            category="Seguridad",
+            severity="media",
+            description="Se detectó camioneta estacionada dentro de la traza de servidumbre.",
+            is_auto_detected=False,
+            lat=-24.8085,
+            lon=-65.4408,
+            altitude_m=55.0,
+            notified=True,
+        )
+        db.add(finding_op3)
+        db.flush()
+        img_op3 = _make_sample_aerial_jpeg("DJI_20261215_0027.JPG", -24.8085, -65.4408, 55.0)
+        _save_aerial_image(
+            db,
+            flight_id=flight_op3.id,
+            filename="DJI_20261215_0027.JPG",
+            raw_bytes=img_op3,
+            caption="Registro de acceso oeste",
+            finding_id=finding_op3.id,
+        )
+
         db.commit()
-        print(f"Seeded flights #{flight_lin.id} ({flight_lin.flight_type}) and #{flight_orb.id} ({flight_orb.flight_type}).")
+        print(
+            f"Seeded flights #{flight_lin.id} ({flight_lin.pilot_name}), "
+            f"#{flight_orb.id} ({flight_orb.pilot_name}), "
+            f"#{flight_op3.id} ({flight_op3.pilot_name})."
+        )
     finally:
         db.close()
 

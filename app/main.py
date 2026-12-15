@@ -930,3 +930,316 @@ def export_csv(flight_id: int, db: Session = Depends(get_db)) -> PlainTextRespon
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="vuelo_{flight_id}_air3s.csv"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Multi-Operator Flight Monitoring Center
+# ---------------------------------------------------------------------------
+
+OPERATOR_PALETTE = [
+    "#0284c7",  # Sky blue
+    "#059669",  # Emerald
+    "#d97706",  # Amber
+    "#dc2626",  # Red
+    "#0891b2",  # Cyan
+    "#4f46e5",  # Indigo
+    "#be123c",  # Rose
+    "#65a30d",  # Lime
+]
+
+SEVERITY_RANK = {"critica": 0, "alta": 1, "media": 2, "baja": 3}
+
+
+@app.get("/monitoreo", response_class=HTMLResponse)
+@app.get("/monitoring", response_class=HTMLResponse)
+def serve_monitoring() -> HTMLResponse:
+    page_path = STATIC_DIR / "monitoring.html"
+    if not page_path.exists():
+        raise HTTPException(status_code=404, detail="Panel de monitoreo no encontrado.")
+    return HTMLResponse(page_path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/monitoring/overview")
+def monitoring_overview(
+    pilot_name: str | None = Query(default=None),
+    flight_type: str | None = Query(default=None),
+    severity: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Consolidated multi-operator telemetry, map tracks, operator KPIs, and active findings."""
+    all_flights = (
+        db.execute(
+            select(Flight)
+            .options(
+                selectinload(Flight.findings).selectinload(Finding.images),
+                selectinload(Flight.images),
+            )
+            .order_by(desc(Flight.start_time), desc(Flight.id))
+        )
+        .scalars()
+        .all()
+    )
+
+    # Consistent color assignment across all known operators
+    all_operator_names = sorted(
+        {(f.pilot_name or "Sin asignar").strip() or "Sin asignar" for f in all_flights}
+    )
+    op_colors = {
+        name: OPERATOR_PALETTE[idx % len(OPERATOR_PALETTE)]
+        for idx, name in enumerate(all_operator_names)
+    }
+
+    # Apply flight-level filters
+    filtered_flights: list[Flight] = []
+    for f in all_flights:
+        op_name = (f.pilot_name or "Sin asignar").strip() or "Sin asignar"
+        if pilot_name and op_name != pilot_name:
+            continue
+        if flight_type and f.flight_type != flight_type:
+            continue
+        filtered_flights.append(f)
+
+    # Aggregate operator stats
+    op_buckets: dict[str, dict[str, Any]] = {}
+    map_flights: list[dict[str, Any]] = []
+    findings_feed: list[dict[str, Any]] = []
+    type_counts = {"lineal": 0, "orbital": 0, "grilla": 0, "estacionario": 0}
+    sev_counts = {"critica": 0, "alta": 0, "media": 0, "baja": 0}
+    day_buckets: dict[str, dict[str, int]] = {}
+
+    bat_ends: list[int] = []
+    sat_avgs: list[float] = []
+    total_images = 0
+
+    for f in filtered_flights:
+        op_name = (f.pilot_name or "Sin asignar").strip() or "Sin asignar"
+        color = op_colors.get(op_name, "#0284c7")
+
+        if f.flight_type in type_counts:
+            type_counts[f.flight_type] += 1
+        if f.battery_end_pct is not None:
+            bat_ends.append(f.battery_end_pct)
+        if f.satellites_avg is not None:
+            sat_avgs.append(f.satellites_avg)
+        total_images += len(f.images or [])
+
+        day_key = (
+            f.start_time.strftime("%Y-%m-%d")
+            if f.start_time
+            else (f.created_at.strftime("%Y-%m-%d") if f.created_at else "N/D")
+        )
+        if day_key not in day_buckets:
+            day_buckets[day_key] = {"flights": 0, "findings": 0}
+        day_buckets[day_key]["flights"] += 1
+
+        if op_name not in op_buckets:
+            op_buckets[op_name] = {
+                "pilot_name": op_name,
+                "color": color,
+                "flights_count": 0,
+                "total_duration_seconds": 0.0,
+                "total_distance_m": 0.0,
+                "max_altitude_m": 0.0,
+                "battery_deltas": [],
+                "battery_ends": [],
+                "satellites": [],
+                "findings_total": 0,
+                "findings_open": 0,
+                "findings_critical": 0,
+                "images_count": 0,
+                "last_flight_id": f.id,
+                "last_flight_title": f.title,
+                "last_flight_time": f.start_time.isoformat() if f.start_time else None,
+                "last_location": f.location_name,
+                "aircraft_models": set(),
+            }
+
+        b = op_buckets[op_name]
+        b["flights_count"] += 1
+        b["total_duration_seconds"] += f.duration_seconds or 0.0
+        b["total_distance_m"] += f.total_distance_m or 0.0
+        b["max_altitude_m"] = max(b["max_altitude_m"], f.max_altitude_m or 0.0)
+        b["images_count"] += len(f.images or [])
+        b["aircraft_models"].add(f.aircraft_model or "DJI Air 3S")
+        if f.battery_start_pct is not None and f.battery_end_pct is not None:
+            b["battery_deltas"].append(max(0, f.battery_start_pct - f.battery_end_pct))
+        if f.battery_end_pct is not None:
+            b["battery_ends"].append(f.battery_end_pct)
+        if f.satellites_avg is not None:
+            b["satellites"].append(f.satellites_avg)
+
+        # Downsampled track for consolidated map
+        raw_track = json.loads(f.track_json or "[]")
+        valid_coords = [
+            [p["lat"], p["lon"]] for p in raw_track if p.get("lat") and p.get("lon")
+        ]
+        if len(valid_coords) > 100:
+            step = len(valid_coords) / 100
+            valid_coords = [valid_coords[int(i * step)] for i in range(99)] + [valid_coords[-1]]
+
+        map_flights.append(
+            {
+                "id": f.id,
+                "title": f.title,
+                "pilot_name": op_name,
+                "color": color,
+                "aircraft_model": f.aircraft_model,
+                "flight_type": f.flight_type,
+                "location_name": f.location_name,
+                "start_time": f.start_time.isoformat() if f.start_time else None,
+                "duration_seconds": round(f.duration_seconds or 0.0, 1),
+                "total_distance_m": round(f.total_distance_m or 0.0, 1),
+                "max_altitude_m": round(f.max_altitude_m or 0.0, 1),
+                "battery_start_pct": f.battery_start_pct,
+                "battery_end_pct": f.battery_end_pct,
+                "kp_index": f.kp_index,
+                "satellites_avg": f.satellites_avg,
+                "takeoff_lat": f.takeoff_lat,
+                "takeoff_lon": f.takeoff_lon,
+                "coords": valid_coords,
+                "findings_count": len(f.findings or []),
+            }
+        )
+
+        # Findings aggregation
+        for fd in f.findings or []:
+            b["findings_total"] += 1
+            if fd.status != "resuelta":
+                b["findings_open"] += 1
+            if fd.severity in ("critica", "alta") and fd.status != "resuelta":
+                b["findings_critical"] += 1
+            if fd.severity in sev_counts:
+                sev_counts[fd.severity] += 1
+            day_buckets[day_key]["findings"] += 1
+
+            if severity and fd.severity != severity:
+                continue
+            if status and fd.status != status:
+                continue
+
+            findings_feed.append(
+                {
+                    "id": fd.id,
+                    "flight_id": f.id,
+                    "flight_title": f.title,
+                    "pilot_name": op_name,
+                    "operator_color": color,
+                    "location_name": f.location_name,
+                    "title": fd.title,
+                    "category": fd.category,
+                    "severity": fd.severity,
+                    "status": fd.status,
+                    "description": fd.description,
+                    "is_auto_detected": fd.is_auto_detected,
+                    "lat": fd.lat,
+                    "lon": fd.lon,
+                    "detected_at": fd.detected_at.isoformat() if fd.detected_at else None,
+                    "images": [_serialize_image(img) for img in (fd.images or [])],
+                }
+            )
+
+    # Finalize operators list
+    operators_list: list[dict[str, Any]] = []
+    for b in op_buckets.values():
+        avg_delta = (
+            round(sum(b["battery_deltas"]) / len(b["battery_deltas"]), 1)
+            if b["battery_deltas"]
+            else None
+        )
+        avg_bat_end = (
+            round(sum(b["battery_ends"]) / len(b["battery_ends"]), 1)
+            if b["battery_ends"]
+            else None
+        )
+        avg_sats = (
+            round(sum(b["satellites"]) / len(b["satellites"]), 1)
+            if b["satellites"]
+            else None
+        )
+        operators_list.append(
+            {
+                "pilot_name": b["pilot_name"],
+                "color": b["color"],
+                "flights_count": b["flights_count"],
+                "total_duration_seconds": round(b["total_duration_seconds"], 1),
+                "total_distance_m": round(b["total_distance_m"], 1),
+                "max_altitude_m": round(b["max_altitude_m"], 1),
+                "avg_battery_consumed_pct": avg_delta,
+                "avg_battery_end_pct": avg_bat_end,
+                "avg_satellites": avg_sats,
+                "findings_total": b["findings_total"],
+                "findings_open": b["findings_open"],
+                "findings_critical": b["findings_critical"],
+                "images_count": b["images_count"],
+                "last_flight_id": b["last_flight_id"],
+                "last_flight_title": b["last_flight_title"],
+                "last_flight_time": b["last_flight_time"],
+                "last_location": b["last_location"],
+                "aircraft_models": sorted(b["aircraft_models"]),
+            }
+        )
+
+    operators_list.sort(key=lambda x: (-x["flights_count"], x["pilot_name"]))
+    findings_feed.sort(
+        key=lambda x: (
+            0 if x["status"] != "resuelta" else 1,
+            SEVERITY_RANK.get(x["severity"], 9),
+            x["detected_at"] or "",
+        )
+    )
+
+    sorted_days = sorted(day_buckets.keys())[-14:]
+
+    total_duration = sum(f.duration_seconds or 0.0 for f in filtered_flights)
+    total_distance = sum(f.total_distance_m or 0.0 for f in filtered_flights)
+    max_alt = max((f.max_altitude_m or 0.0 for f in filtered_flights), default=0.0)
+    total_findings_all = sum(len(f.findings or []) for f in filtered_flights)
+    open_findings_all = sum(
+        1 for f in filtered_flights for fd in (f.findings or []) if fd.status != "resuelta"
+    )
+    critical_findings_all = sum(
+        1
+        for f in filtered_flights
+        for fd in (f.findings or [])
+        if fd.status != "resuelta" and fd.severity in ("critica", "alta")
+    )
+
+    return {
+        "kpis": {
+            "active_operators": len(operators_list),
+            "total_flights": len(filtered_flights),
+            "total_duration_seconds": round(total_duration, 1),
+            "total_distance_m": round(total_distance, 1),
+            "max_altitude_m": round(max_alt, 1),
+            "avg_battery_end_pct": round(sum(bat_ends) / len(bat_ends), 1) if bat_ends else None,
+            "avg_satellites": round(sum(sat_avgs) / len(sat_avgs), 1) if sat_avgs else None,
+            "total_findings": total_findings_all,
+            "open_findings": open_findings_all,
+            "critical_findings": critical_findings_all,
+            "total_images": total_images,
+        },
+        "available_operators": all_operator_names,
+        "operators": operators_list,
+        "map_flights": map_flights,
+        "active_findings": findings_feed,
+        "charts": {
+            "by_operator": {
+                "labels": [o["pilot_name"] for o in operators_list],
+                "flights": [o["flights_count"] for o in operators_list],
+                "minutes": [round(o["total_duration_seconds"] / 60.0, 1) for o in operators_list],
+                "distance_km": [round(o["total_distance_m"] / 1000.0, 2) for o in operators_list],
+                "findings": [o["findings_total"] for o in operators_list],
+                "colors": [o["color"] for o in operators_list],
+            },
+            "by_flight_type": type_counts,
+            "by_severity": sev_counts,
+            "by_day": {
+                "labels": sorted_days,
+                "flights": [day_buckets[d]["flights"] for d in sorted_days],
+                "findings": [day_buckets[d]["findings"] for d in sorted_days],
+            },
+        },
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
