@@ -23,6 +23,12 @@
   /* alias usados por estilos en línea del JS */
   --text-muted: var(--muted);
   --border: var(--hairline);
+  /* alias usados por el Centro de Monitoreo */
+  --surface: var(--panel);
+  --surface-subtle: var(--raised);
+  --border-strong: var(--hairline);
+  --text-light: var(--muted);
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -604,8 +610,8 @@ input[type='file']::file-selector-button {
 }
 
 .kpi-alert-active {
-  border-color: #fca5a5;
-  background: #fff5f5;
+  border-color: rgba(255, 69, 58, 0.45);
+  background: rgba(255, 69, 58, 0.10);
 }
 .kpi-alert-active .kpi-value {
   color: var(--danger);
@@ -712,7 +718,7 @@ input[type='file']::file-selector-button {
   transition: background 0.12s ease;
 }
 .mon-table .op-row:hover {
-  background: #f0f9ff;
+  background: rgba(44, 140, 255, 0.08);
 }
 
 .mono {

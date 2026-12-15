@@ -285,11 +285,11 @@ function renderFindingsFeed(findings) {
               <option value="resuelta" ${fd.status === 'resuelta' ? 'selected' : ''}>Resuelta</option>
             </select>
           </div>
-          <div style="font-size:12px; color:#475569; margin-top:5px;">
+          <div style="font-size:12px; color:var(--muted); margin-top:5px;">
             <span class="legend-dot" style="background:${fd.operator_color}; vertical-align:middle;"></span>
             <strong>${esc(fd.pilot_name)}</strong> · Vuelo #${fd.flight_id} (${esc(fd.flight_title)}) · ${esc(fd.category)}
           </div>
-          ${fd.description ? `<div style="font-size:12.5px; color:#334155; margin-top:5px;">${esc(fd.description)}</div>` : ''}
+          ${fd.description ? `<div style="font-size:12.5px; color:var(--text); margin-top:5px;">${esc(fd.description)}</div>` : ''}
           ${thumbs ? `<div class="thumb-row">${thumbs}</div>` : ''}
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
             ${
