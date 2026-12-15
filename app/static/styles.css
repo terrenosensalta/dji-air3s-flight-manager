@@ -40,7 +40,7 @@ body {
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 1100;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -393,6 +393,10 @@ body {
   height: 360px;
   border-radius: 8px;
   border: 1px solid var(--border);
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  overflow: hidden;
 }
 
 .chart-wrap {
@@ -518,7 +522,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  z-index: 100;
+  z-index: 2000;
 }
 .modal-backdrop.open { display: flex; }
 
@@ -566,7 +570,7 @@ body {
   transform: translateY(10px);
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
-  z-index: 200;
+  z-index: 3000;
 }
 .toast.show { opacity: 1; transform: translateY(0); }
 
