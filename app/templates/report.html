@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Informe de Vuelo #{{ flight.id }} — {{ flight.title }}</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: #0f172a;
+      background: #f8fafc;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .sheet {
+      max-width: 980px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 32px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    .header h1 { margin: 0 0 4px; font-size: 22px; }
+    .meta { color: #475569; font-size: 13px; }
+    .btn-print {
+      background: #0f172a; color: #fff; border: none; border-radius: 8px;
+      padding: 9px 16px; font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+    .kpi-value { font-size: 17px; font-weight: 700; margin-top: 2px; color: #0f172a; }
+    .kpi-sub { font-size: 12px; color: #64748b; }
+    h2 { font-size: 16px; margin: 24px 0 12px; border-left: 3px solid #0284c7; padding-left: 10px; }
+    #map { height: 320px; border-radius: 10px; border: 1px solid #cbd5e1; margin-bottom: 20px; }
+    .chart-box { height: 240px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+    }
+    .sev-critica { background: #fee2e2; color: #b91c1c; }
+    .sev-alta { background: #ffedd5; color: #c2410c; }
+    .sev-media { background: #fef9c3; color: #a16207; }
+    .sev-baja { background: #e0f2fe; color: #0369a1; }
+    .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 12px; }
+    .photo-card { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+    .photo-card img { width: 100%; height: 220px; object-fit: cover; display: block; }
+    .photo-meta { padding: 10px 12px; font-size: 12px; color: #334155; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .sheet { box-shadow: none; border: none; padding: 0; }
+      .btn-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div>
+        <h1>Informe de Vuelo #{{ flight.id }} — {{ flight.title }}</h1>
+        <div class="meta">
+          {{ flight.aircraft_model }} + {{ flight.rc_model }} ·
+          Piloto: {{ flight.pilot_name or 'No especificado' }} ·
+          Ubicación: {{ flight.location_name or 'No especificada' }} ·
+          Generado: {{ generated_at }}
+        </div>
+      </div>
+      <button class="btn-print" onclick="window.print()">Imprimir / Guardar PDF</button>
+    </div>
+
+    <div class="grid">
+      <div class="kpi">
+        <div class="kpi-label">Inicio / Fin (UTC)</div>
+        <div class="kpi-value">{{ (flight.start_time or 'N/D')[:16].replace('T', ' ') }}</div>
+        <div class="kpi-sub">Fin: {{ (flight.end_time or 'N/D')[:16].replace('T', ' ') }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tiempo de Vuelo</div>
+        <div class="kpi-value">{{ (flight.duration_seconds // 60)|int }}m {{ (flight.duration_seconds % 60)|int }}s</div>
+        <div class="kpi-sub">Tipo: {{ flight.flight_type|upper }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Altura Máxima</div>
+        <div class="kpi-value">{{ "%.1f"|format(flight.max_altitude_m) }} m</div>
+        <div class="kpi-sub">Promedio: {{ "%.1f"|format(flight.avg_altitude_m) }} m</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Distancia Total</div>
+        <div class="kpi-value">{{ "%.0f"|format(flight.total_distance_m) }} m</div>
+        <div class="kpi-sub">Máx. home: {{ "%.0f"|format(flight.max_distance_from_home_m) }} m</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Velocidad Máxima</div>
+        <div class="kpi-value">{{ "%.1f"|format(flight.max_speed_ms * 3.6) }} km/h</div>
+        <div class="kpi-sub">{{ "%.1f"|format(flight.max_speed_ms) }} m/s</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Batería Inicio → Fin</div>
+        <div class="kpi-value">
+          {{ flight.battery_start_pct if flight.battery_start_pct is not none else 'N/D' }}% →
+          {{ flight.battery_end_pct if flight.battery_end_pct is not none else 'N/D' }}%
+        </div>
+        <div class="kpi-sub">Voltaje mín: {{ flight.battery_min_voltage_v or 'N/D' }} V</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Satélites GNSS</div>
+        <div class="kpi-value">{{ flight.satellites_avg if flight.satellites_avg is not none else 'N/D' }} prom</div>
+        <div class="kpi-sub">Mín: {{ flight.satellites_min or 'N/D' }} · Máx: {{ flight.satellites_max or 'N/D' }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Índice KP (0–9)</div>
+        <div class="kpi-value">KP {{ flight.kp_index if flight.kp_index is not none else 'N/D' }}</div>
+        <div class="kpi-sub">{{ flight.kp_level or '' }} ({{ flight.kp_source or '' }})</div>
+      </div>
+    </div>
+
+    <h2>Trayectoria Geográfica</h2>
+    <div id="map"></div>
+
+    <h2>Perfil de Telemetría (Altura, Velocidad y Batería)</h2>
+    <div class="chart-box"><canvas id="telemetryChart"></canvas></div>
+
+    <h2>Novedades Detectadas ({{ flight.findings|length }})</h2>
+    {% if flight.findings %}
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Novedad</th>
+          <th>Categoría</th>
+          <th>Severidad</th>
+          <th>Coordenadas</th>
+          <th>Origen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in flight.findings %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><strong>{{ f.title }}</strong><br />{{ f.description or '' }}</td>
+          <td>{{ f.category }}</td>
+          <td><span class="badge sev-{{ f.severity }}">{{ f.severity }}</span></td>
+          <td>{% if f.lat is not none %}{{ "%.5f"|format(f.lat) }}, {{ "%.5f"|format(f.lon) }}{% else %}—{% endif %}</td>
+          <td>{{ 'Automática' if f.is_auto_detected else 'Operador' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="meta">No se registraron novedades en este vuelo.</p>
+    {% endif %}
+
+    <h2>Imágenes Aéreas Adjuntas ({{ flight.images|length }})</h2>
+    {% if flight.images %}
+    <div class="gallery">
+      {% for img in flight.images %}
+      <div class="photo-card">
+        <img src="{{ img.url }}" alt="{{ img.filename }}" />
+        <div class="photo-meta">
+          <strong>{{ img.filename }}</strong>{% if img.caption %} — {{ img.caption }}{% endif %}<br />
+          {% if img.lat is not none %}GPS: {{ "%.6f"|format(img.lat) }}, {{ "%.6f"|format(img.lon) }} · {% endif %}
+          {% if img.altitude_m is not none %}Alt: {{ "%.1f"|format(img.altitude_m) }} m · {% endif %}
+          {{ img.camera_model or 'DJI Air 3S' }}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+      <p class="meta">Sin imágenes aéreas adjuntas.</p>
+    {% endif %}
+  </div>
+
+  <script>
+    const flight = {{ flight | tojson }};
+    const pts = (flight.track || []).filter(p => p.lat && p.lon);
+    const map = L.map('map').setView(pts.length ? [pts[0].lat, pts[0].lon] : [-24.7821, -65.4232], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    if (pts.length > 1) {
+      const latlngs = pts.map(p => [p.lat, p.lon]);
+      const poly = L.polyline(latlngs, { color: '#0284c7', weight: 3.5 }).addTo(map);
+      L.circleMarker(latlngs[0], { radius: 7, color: '#fff', fillColor: '#16a34a', fillOpacity: 1, weight: 2 })
+        .bindPopup('Despegue').addTo(map);
+      L.circleMarker(latlngs[latlngs.length - 1], { radius: 7, color: '#fff', fillColor: '#0f172a', fillOpacity: 1, weight: 2 })
+        .bindPopup('Aterrizaje').addTo(map);
+      map.fitBounds(poly.getBounds(), { padding: [24, 24] });
+    }
+    (flight.findings || []).forEach((f, idx) => {
+      if (f.lat != null && f.lon != null) {
+        L.circleMarker([f.lat, f.lon], { radius: 8, color: '#fff', fillColor: '#dc2626', fillOpacity: 0.95, weight: 2 })
+          .bindPopup(`<b>#${idx + 1} ${f.title}</b><br>${f.category} (${f.severity})`).addTo(map);
+      }
+    });
+
+    if (flight.track && flight.track.length) {
+      const labels = flight.track.map(p => `${Math.round(p.elapsed_s)}s`);
+      new Chart(document.getElementById('telemetryChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Altura (m)', data: flight.track.map(p => p.altitude_m), borderColor: '#0284c7', tension: 0.25, pointRadius: 0 },
+            { label: 'Velocidad (m/s)', data: flight.track.map(p => p.speed_ms), borderColor: '#f59e0b', tension: 0.25, pointRadius: 0 },
+            { label: 'Batería (%)', data: flight.track.map(p => p.battery_pct), borderColor: '#16a34a', tension: 0.25, pointRadius: 0 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+  </script>
+</body>
+</html>

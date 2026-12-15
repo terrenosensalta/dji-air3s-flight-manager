@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DJI Air 3S &amp; RC 2 — Gestor de Telemetría e Informes de Vuelo</title>
+  <meta name="description" content="Sistema de recopilación de telemetría de vuelo para DJI Air 3S y DJI RC 2, índice KP, detección de novedades con imágenes aéreas e informes PDF." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">A3S</div>
+      <div>
+        <h1>DJI Air 3S &amp; RC 2 Flight Manager</h1>
+        <div class="brand-sub">Telemetría · Índice KP · Novedades con Imágenes Aéreas · Informes PDF</div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div id="kpLivePill" class="kp-pill" title="Índice geomagnético planetario actual (NOAA SWPC)">
+        <span>KP Actual:</span>
+        <strong id="kpLiveVal">--</strong>
+      </div>
+      <button id="btnSyncModal" class="btn">Sincronizar RC 2 / Air 3S (USB)</button>
+      <button id="btnImportModal" class="btn btn-primary">+ Importar Vuelo</button>
+      <button id="btnAlertsModal" class="btn">Alertas (<span id="alertCount">0</span>)</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-summary">
+        <div class="mini-stat">
+          <div class="mini-stat-label">Vuelos registrados</div>
+          <div class="mini-stat-value" id="sumFlights">0</div>
+        </div>
+        <div class="mini-stat">
+          <div class="mini-stat-label">Tiempo total</div>
+          <div class="mini-stat-value" id="sumDuration">00:00</div>
+        </div>
+        <div class="mini-stat">
+          <div class="mini-stat-label">Distancia total</div>
+          <div class="mini-stat-value" id="sumDistance">0 m</div>
+        </div>
+        <div class="mini-stat">
+          <div class="mini-stat-label">Novedades</div>
+          <div class="mini-stat-value" id="sumFindings">0</div>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="typeFilters">
+        <button class="chip active" data-type="">Todos</button>
+        <button class="chip" data-type="lineal">Lineal</button>
+        <button class="chip" data-type="orbital">Orbital</button>
+        <button class="chip" data-type="grilla">Grilla</button>
+        <button class="chip" data-type="estacionario">Estacionario</button>
+      </div>
+
+      <div class="flight-list" id="flightList"></div>
+    </aside>
+
+    <main class="content" id="mainContent">
+      <div class="empty-state" id="emptyState">
+        <h2>Conectá tu DJI RC 2 o importá un registro de vuelo</h2>
+        <p>
+          Extraé telemetría directamente desde los logs <code>FlightRecord_*.txt</code> del control <strong>DJI RC 2</strong>,
+          archivos <code>.SRT</code> del <strong>DJI Air 3S</strong> o exportaciones <code>.CSV</code>, junto con fotos aéreas georreferenciadas.
+        </p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn-dark" onclick="openSyncModal()">Detectar DJI RC 2 / Air 3S por USB</button>
+          <button class="btn btn-primary" onclick="openImportModal()">Importar Log de Vuelo</button>
+        </div>
+      </div>
+
+      <div id="flightDetail" style="display:none;"></div>
+    </main>
+  </div>
+
+  <!-- Modal: USB / MTP Sync -->
+  <div class="modal-backdrop" id="syncModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Sincronizar desde DJI RC 2 / DJI Air 3S</h3>
+        <button class="btn btn-sm" onclick="closeModal('syncModal')">Cerrar</button>
+      </div>
+      <div class="notice-box">
+        <strong>Rutas esperadas al conectar por USB-C:</strong><br />
+        • <strong>DJI RC 2:</strong> <code>Almacenamiento interno/Android/data/dji.go.v5/files/FlightRecord</code> (logs <code>.txt</code>)<br />
+        • <strong>DJI Air 3S / microSD:</strong> <code>DCIM/DJI_001/</code> (fotos aéreas <code>.JPG</code> y telemetría <code>.SRT</code>)
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong>Dispositivos detectados</strong>
+        <button class="btn btn-sm" onclick="scanDevices()">Re-escanear USB</button>
+      </div>
+      <div id="detectedDevicesBox" style="margin-bottom:16px;"></div>
+
+      <form id="manualSyncForm" class="form-grid">
+        <div class="field full">
+          <label for="syncFolderPath">O sincronizar desde una carpeta local / unidad montada</label>
+          <input id="syncFolderPath" type="text" placeholder="Ej: /media/usuario/DJI_RC2/.../FlightRecord o E:\DCIM\DJI_001" />
+        </div>
+        <div class="field">
+          <label for="syncPilot">Piloto (opcional)</label>
+          <input id="syncPilot" type="text" placeholder="Nombre del piloto" />
+        </div>
+        <div class="field">
+          <label for="syncLocation">Ubicación (opcional)</label>
+          <input id="syncLocation" type="text" placeholder="Ej: Salta Capital" />
+        </div>
+        <div class="field full" style="display:flex; justify-content:flex-end; gap:8px; flex-direction:row;">
+          <button type="submit" class="btn btn-primary">Sincronizar carpeta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Import Flight Log -->
+  <div class="modal-backdrop" id="importModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Importar Registro de Vuelo (Air 3S / RC 2)</h3>
+        <button class="btn btn-sm" onclick="closeModal('importModal')">Cerrar</button>
+      </div>
+      <form id="importForm" class="form-grid">
+        <div class="field full">
+          <label for="logFile">Archivo de telemetría (.txt del RC 2, .srt del Air 3S o .csv)</label>
+          <input id="logFile" name="log_file" type="file" accept=".txt,.srt,.csv" required />
+        </div>
+        <div class="field full">
+          <label for="flightImages">Imágenes aéreas del vuelo (opcional, múltiples .JPG/.PNG del Air 3S)</label>
+          <input id="flightImages" name="images" type="file" accept="image/*" multiple />
+        </div>
+        <div class="field">
+          <label for="impTitle">Nombre del vuelo (opcional)</label>
+          <input id="impTitle" name="title" type="text" placeholder="Ej: Relevamiento Lote Norte" />
+        </div>
+        <div class="field">
+          <label for="impPilot">Piloto</label>
+          <input id="impPilot" name="pilot_name" type="text" placeholder="Nombre del piloto" />
+        </div>
+        <div class="field">
+          <label for="impLocation">Ubicación / Zona</label>
+          <input id="impLocation" name="location_name" type="text" placeholder="Ej: Valle de Lerma, Salta" />
+        </div>
+        <div class="field">
+          <label for="impKp">Índice KP manual (0–9, vacío = automático NOAA/GFZ)</label>
+          <input id="impKp" name="kp_index" type="number" min="0" max="9" step="0.1" placeholder="Automático" />
+        </div>
+        <div class="field full">
+          <label for="impApiKey">DJI Developer API Key (solo si tu .txt v13/v14 aún no tiene DJI_API_KEY en .env)</label>
+          <input id="impApiKey" name="dji_api_key" type="password" placeholder="Opcional" />
+        </div>
+        <div class="field full">
+          <label for="impNotes">Observaciones</label>
+          <textarea id="impNotes" name="notes" rows="2" placeholder="Objetivo del vuelo, clima, notas operativas..."></textarea>
+        </div>
+        <div class="field full" style="display:flex; justify-content:flex-end; flex-direction:row; gap:8px;">
+          <button type="button" class="btn" onclick="closeModal('importModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnImportSubmit">Procesar e Importar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Notifications History -->
+  <div class="modal-backdrop" id="alertsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Historial de Alertas y Notificaciones</h3>
+        <button class="btn btn-sm" onclick="closeModal('alertsModal')">Cerrar</button>
+      </div>
+      <div id="channelsStatus" class="notice-box"></div>
+      <div id="alertsList"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
