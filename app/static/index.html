@@ -2,12 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta name="theme-color" content="#000000" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DJI Air 3S &amp; RC 2 — Gestor de Telemetría e Informes de Vuelo</title>
   <meta name="description" content="Sistema de recopilación de telemetría de vuelo para DJI Air 3S y DJI RC 2, índice KP, detección de novedades con imágenes aéreas e informes PDF." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -19,7 +20,7 @@
       <div class="brand-mark">A3S</div>
       <div>
         <h1>DJI Air 3S &amp; RC 2 Flight Manager</h1>
-        <div class="brand-sub">Telemetría · Índice KP · Novedades con Imágenes Aéreas · Informes PDF</div>
+        <div class="brand-sub">Telemetría, índice KP, novedades e informes de tus vuelos</div>
       </div>
     </div>
 
@@ -30,12 +31,12 @@
 
     <div class="topbar-actions">
       <div id="kpLivePill" class="kp-pill" title="Índice geomagnético planetario actual (NOAA SWPC)">
-        <span>KP Actual:</span>
+        <span>Índice KP</span>
         <strong id="kpLiveVal">--</strong>
       </div>
       <button id="btnSyncModal" class="btn">Sincronizar RC 2 / Air 3S (USB)</button>
       <button id="btnImportModal" class="btn btn-primary">+ Importar Vuelo</button>
-      <button id="btnAlertsModal" class="btn">Alertas (<span id="alertCount">0</span>)</button>
+      <button id="btnAlertsModal" class="btn">Alertas <span id="alertCount">0</span></button>
     </div>
   </header>
 

@@ -107,7 +107,7 @@ async function fetchFlights() {
 function renderFlightList() {
   const container = document.getElementById('flightList');
   if (!state.flights.length) {
-    container.innerHTML = `<div style="padding:18px; text-align:center; color:#64748b; font-size:13px;">No hay vuelos registrados todavía.</div>`;
+    container.innerHTML = `<div style="padding:18px; text-align:center; color:var(--muted); font-size:13px;">No hay vuelos registrados todavía.</div>`;
     return;
   }
 
@@ -243,7 +243,7 @@ function renderFlightDetail(f) {
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Tipo de Vuelo (Editable)</div>
-        <select id="editFlightType" onchange="updateFlightQuick(${f.id})" style="margin-top:6px; width:100%; padding:6px; border-radius:6px; border:1px solid #cbd5e1;">
+        <select id="editFlightType" onchange="updateFlightQuick(${f.id})" style="margin-top:6px; width:100%; padding:6px; border-radius:6px; border:1px solid var(--hairline);">
           <option value="lineal" ${f.flight_type === 'lineal' ? 'selected' : ''}>Lineal</option>
           <option value="orbital" ${f.flight_type === 'orbital' ? 'selected' : ''}>Orbital</option>
           <option value="grilla" ${f.flight_type === 'grilla' ? 'selected' : ''}>Grilla / Mapeo</option>
@@ -256,14 +256,14 @@ function renderFlightDetail(f) {
       <div class="panel" style="margin-bottom:0;">
         <div class="panel-header">
           <h3>Mapa de Trayectoria y Novedades</h3>
-          <span style="font-size:12px; color:#64748b;">Clic en el mapa para cargar coordenadas de una novedad</span>
+          <span style="font-size:12px; color:var(--muted);">Clic en el mapa para cargar coordenadas de una novedad</span>
         </div>
         <div id="flightMap"></div>
       </div>
       <div class="panel" style="margin-bottom:0;">
         <div class="panel-header">
           <h3>Telemetría en el Tiempo</h3>
-          <span style="font-size:12px; color:#64748b;">Altura, velocidad, batería y satélites</span>
+          <span style="font-size:12px; color:var(--muted);">Altura, velocidad, batería y satélites</span>
         </div>
         <div class="chart-wrap"><canvas id="telemetryChart"></canvas></div>
       </div>
@@ -274,7 +274,7 @@ function renderFlightDetail(f) {
         <h3>Novedades Detectadas (${(f.findings || []).length})</h3>
       </div>
 
-      <form id="findingForm" class="form-grid" style="margin-bottom:18px; padding-bottom:16px; border-bottom:1px solid #e2e8f0;">
+      <form id="findingForm" class="form-grid" style="margin-bottom:18px; padding-bottom:16px; border-bottom:1px solid var(--hairline-soft);">
         <div class="field">
           <label>Título de la novedad</label>
           <input name="title" type="text" required placeholder="Ej: Cerco perimetral dañado / Vegetación sobre línea" />
@@ -355,7 +355,7 @@ function renderFlightDetail(f) {
                 `
                 )
                 .join('')
-            : '<div style="color:#64748b; font-size:13px;">Todavía no hay imágenes aéreas adjuntas a este vuelo.</div>'
+            : '<div style="color:var(--muted); font-size:13px;">Todavía no hay imágenes aéreas adjuntas a este vuelo.</div>'
         }
       </div>
     </div>
@@ -370,7 +370,7 @@ function renderFlightDetail(f) {
 
 function renderFindingsHtml(findings) {
   if (!findings.length) {
-    return '<div style="color:#64748b; font-size:13px;">No se detectaron novedades en este vuelo.</div>';
+    return '<div style="color:var(--muted); font-size:13px;">No se detectaron novedades en este vuelo.</div>';
   }
   return findings
     .map(fd => {
@@ -394,8 +394,8 @@ function renderFindingsHtml(findings) {
               <button class="btn btn-sm btn-danger" onclick="deleteFinding(${fd.id})">Borrar</button>
             </div>
           </div>
-          ${fd.description ? `<p style="margin:8px 0 4px; font-size:13px; color:#334155;">${esc(fd.description)}</p>` : ''}
-          <div style="font-size:12px; color:#64748b; margin-top:4px;">
+          ${fd.description ? `<p style="margin:8px 0 4px; font-size:13px; color:#d5d8dd;">${esc(fd.description)}</p>` : ''}
+          <div style="font-size:12px; color:var(--muted); margin-top:4px;">
             ${
               fd.lat != null && fd.lon != null
                 ? `GPS: ${fd.lat.toFixed(6)}, ${fd.lon.toFixed(6)} · <a href="https://www.google.com/maps?q=${fd.lat},${fd.lon}" target="_blank">Abrir en Google Maps</a>`
@@ -423,18 +423,23 @@ function initFlightMap(f) {
       : [-24.7821, -65.4232];
 
   const map = L.map('flightMap').setView(center, 15);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 19,
-    attribution: '&copy; OpenStreetMap',
+    attribution: 'Imágenes &copy; Esri, Maxar, Earthstar Geographics',
+  }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19,
+    opacity: 0.8,
   }).addTo(map);
 
   if (pts.length > 1) {
     const latlngs = pts.map(p => [p.lat, p.lon]);
-    const poly = L.polyline(latlngs, { color: '#0284c7', weight: 3.5 }).addTo(map);
-    L.circleMarker(latlngs[0], { radius: 7, color: '#fff', fillColor: '#16a34a', fillOpacity: 1, weight: 2 })
+    L.polyline(latlngs, { color: '#000', weight: 6, opacity: 0.35 }).addTo(map);
+    const poly = L.polyline(latlngs, { color: '#34c759', weight: 3 }).addTo(map);
+    L.circleMarker(latlngs[0], { radius: 7, color: '#fff', fillColor: '#2c8cff', fillOpacity: 1, weight: 2 })
       .bindPopup('<strong>Despegue</strong>')
       .addTo(map);
-    L.circleMarker(latlngs[latlngs.length - 1], { radius: 7, color: '#fff', fillColor: '#0f172a', fillOpacity: 1, weight: 2 })
+    L.circleMarker(latlngs[latlngs.length - 1], { radius: 7, color: '#fff', fillColor: '#ffffff', fillOpacity: 1, weight: 2 })
       .bindPopup('<strong>Aterrizaje</strong>')
       .addTo(map);
     map.fitBounds(poly.getBounds(), { padding: [24, 24] });
@@ -442,7 +447,7 @@ function initFlightMap(f) {
 
   (f.findings || []).forEach((fd, idx) => {
     if (fd.lat != null && fd.lon != null) {
-      L.circleMarker([fd.lat, fd.lon], { radius: 8, color: '#fff', fillColor: '#dc2626', fillOpacity: 0.95, weight: 2 })
+      L.circleMarker([fd.lat, fd.lon], { radius: 8, color: '#fff', fillColor: '#ff453a', fillOpacity: 0.95, weight: 2 })
         .bindPopup(`<strong>#${idx + 1} ${esc(fd.title)}</strong><br>${esc(fd.category)} (${esc(fd.severity)})`)
         .addTo(map);
     }
@@ -450,7 +455,7 @@ function initFlightMap(f) {
 
   (f.images || []).forEach(img => {
     if (img.lat != null && img.lon != null) {
-      L.circleMarker([img.lat, img.lon], { radius: 6, color: '#fff', fillColor: '#0284c7', fillOpacity: 0.9, weight: 2 })
+      L.circleMarker([img.lat, img.lon], { radius: 6, color: '#fff', fillColor: '#ffc400', fillOpacity: 0.95, weight: 2 })
         .bindPopup(`<strong>📷 ${esc(img.filename)}</strong><br><img src="${img.url}" style="width:160px;border-radius:6px;margin-top:4px;"/>`)
         .addTo(map);
     }
@@ -484,17 +489,24 @@ function initTelemetryChart(f) {
     data: {
       labels,
       datasets: [
-        { label: 'Altura (m)', data: track.map(p => p.altitude_m), borderColor: '#0284c7', tension: 0.25, pointRadius: 0 },
-        { label: 'Velocidad (m/s)', data: track.map(p => p.speed_ms), borderColor: '#f59e0b', tension: 0.25, pointRadius: 0 },
-        { label: 'Batería (%)', data: track.map(p => p.battery_pct), borderColor: '#16a34a', tension: 0.25, pointRadius: 0 },
-        { label: 'Satélites', data: track.map(p => p.satellites), borderColor: '#6366f1', tension: 0.25, pointRadius: 0 },
+        { label: 'Altura (m)', data: track.map(p => p.altitude_m), borderColor: '#2c8cff', borderWidth: 2, tension: 0.25, pointRadius: 0 },
+        { label: 'Velocidad (m/s)', data: track.map(p => p.speed_ms), borderColor: '#ffc400', borderWidth: 1.5, tension: 0.25, pointRadius: 0 },
+        { label: 'Batería (%)', data: track.map(p => p.battery_pct), borderColor: '#34c759', borderWidth: 1.5, tension: 0.25, pointRadius: 0 },
+        { label: 'Satélites', data: track.map(p => p.satellites), borderColor: '#bf8cff', borderWidth: 1.5, tension: 0.25, pointRadius: 0 },
       ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { position: 'bottom' } },
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#9a9ea5', boxWidth: 12, boxHeight: 2, font: { family: 'Barlow', size: 12 } } },
+        tooltip: { backgroundColor: '#25272a', titleFont: { family: 'Barlow' }, bodyFont: { family: 'Barlow' } },
+      },
+      scales: {
+        x: { ticks: { color: '#6c7077', maxTicksLimit: 8, font: { family: 'Barlow Semi Condensed' } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { ticks: { color: '#6c7077', font: { family: 'Barlow Semi Condensed' } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+      },
     },
   });
 }
@@ -569,11 +581,11 @@ async function deleteFinding(findingId) {
 
 async function scanDevices() {
   const box = document.getElementById('detectedDevicesBox');
-  box.innerHTML = '<div style="font-size:13px; color:#64748b;">Escaneando puertos USB / MTP...</div>';
+  box.innerHTML = '<div style="font-size:13px; color:var(--muted);">Escaneando puertos USB / MTP...</div>';
   const res = await fetch('/api/devices');
   const data = await res.json();
   if (!data.devices.length) {
-    box.innerHTML = `<div style="font-size:13px; color:#64748b; padding:10px; border:1px dashed #cbd5e1; border-radius:8px;">
+    box.innerHTML = `<div style="font-size:13px; color:var(--muted); padding:10px; border:1px dashed var(--hairline); border-radius:8px;">
       No se detectó ningún DJI RC 2 ni DJI Air 3S conectado por USB en este momento.
       Conectá el control encendido en modo "Transferencia de archivos" o indicá la carpeta manualmente abajo.
     </div>`;
@@ -585,7 +597,7 @@ async function scanDevices() {
       <div class="finding-card" style="display:flex; justify-content:space-between; align-items:center;">
         <div>
           <strong>${esc(d.label)}</strong> · <span class="tag">${esc(d.connection)}</span>
-          <div style="font-size:12px; color:#64748b; margin-top:3px;">
+          <div style="font-size:12px; color:var(--muted); margin-top:3px;">
             Logs: ${d.available_logs} · Fotos: ${d.available_images} · ${esc(d.path || d.usb_id || '')}
           </div>
         </div>
@@ -641,7 +653,7 @@ async function openAlertsModal() {
   `;
   const box = document.getElementById('alertsList');
   if (!list.length) {
-    box.innerHTML = '<div style="color:#64748b; font-size:13px;">No hay notificaciones registradas todavía.</div>';
+    box.innerHTML = '<div style="color:var(--muted); font-size:13px;">No hay notificaciones registradas todavía.</div>';
     return;
   }
   box.innerHTML = list
@@ -652,8 +664,8 @@ async function openAlertsModal() {
           <strong>${esc(n.finding_title || 'Alerta')}</strong>
           <span class="tag">${esc(n.channel)} · ${esc(n.status)}</span>
         </div>
-        <div style="font-size:12px; color:#475569; margin-top:4px;">${esc(n.detail)}</div>
-        <div style="font-size:11.5px; color:#64748b; margin-top:4px;">
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">${esc(n.detail)}</div>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">
           Vuelo #${n.flight_id} (${esc(n.flight_title || '')}) · ${fmtDateTime(n.created_at)}
         </div>
       </div>
